@@ -1,0 +1,65 @@
+// progress.js
+
+import { supabase } from './supabase.js';
+
+/**
+ * Simpan hasil quiz ke tabel "user_progress"
+ * Struktur tabel:
+ *   id, user_id (uuid, FK ke auth.users), score (int),
+ *   total_questions (int), played_at (timestamptz, default now())
+ */
+async function saveQuizScore(score, totalQuestions) {
+  // Ambil user yang sedang login
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+
+  if (userError || !user) {
+    console.warn('User belum login, skor tidak disimpan.');
+    showToast('?? Login dulu untuk menyimpan skor!', 'wrong-toast');
+    return;
+  }
+
+  try {
+    const { error } = await supabase
+      .from('user_progress')
+      .insert({
+        user_id:         user.id,
+        score:           score,
+        total_questions: totalQuestions,
+        played_at:       new Date().toISOString()
+      });
+
+    if (error) throw error;
+
+    showToast('? Skor tersimpan!', 'correct-toast');
+    console.log(`Skor disimpan: ${score}/${totalQuestions}`);
+
+  } catch (err) {
+    showToast('? Gagal menyimpan skor: ' + err.message, 'wrong-toast');
+    console.error('Save score error:', err.message);
+  }
+}
+
+/**
+ * Ambil riwayat skor milik user yang sedang login
+ */
+async function fetchMyScores() {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const { data, error } = await supabase
+    .from('user_progress')
+    .select('score, total_questions, played_at')
+    .eq('user_id', user.id)
+    .order('played_at', { ascending: false })
+    .limit(5); // 5 riwayat terakhir
+
+  if (error) {
+    console.error('Fetch scores error:', error.message);
+    return [];
+  }
+
+  return data;
+}
+
+// Contoh pemakaian di akhir quiz:
+// saveQuizScore(8, 10);
